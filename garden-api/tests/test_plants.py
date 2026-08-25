@@ -133,7 +133,34 @@ def test_plant_stats(auth_client):
 
 # ── Unauthenticated access ────────────────────────────────────────────────
 
-def test_plants_unauthenticated(client):
-    """Plant endpoints should require authentication."""
+def test_plants_list_public(client):
+    """GET /api/plants is publicly readable without a session."""
     resp = client.get("/api/plants")
-    assert resp.status_code == 401
+    assert resp.status_code == 200
+    data = resp.json()
+    assert isinstance(data, list)
+    assert len(data) > 50
+
+
+def test_plants_stats_public(client):
+    """GET /api/plants/stats is publicly readable without a session."""
+    resp = client.get("/api/plants/stats")
+    assert resp.status_code == 200
+    assert "by_season" in resp.json()
+
+
+def test_plant_detail_and_knowledge_public(client):
+    """Read-only plant knowledge sub-resources are public; writes stay 401."""
+    list_resp = client.get("/api/plants")
+    plant_id = list_resp.json()[0]["id"]
+
+    assert client.get(f"/api/plants/{plant_id}").status_code == 200
+    assert client.get(f"/api/plants/{plant_id}/varieties").status_code == 200
+    assert client.get(f"/api/plants/{plant_id}/details").status_code == 200
+    assert client.get(f"/api/plants/{plant_id}/compatible-planters").status_code == 200
+    assert client.get(f"/api/calendar/plant/{plant_id}").status_code == 200
+
+    # Write operations on the plant namespace must still require a session.
+    assert client.post("/api/plants/enrich-all").status_code == 401
+    assert client.post("/api/plants/update-harvest-flags").status_code == 401
+    assert client.post(f"/api/plants/enrich/{plant_id}").status_code == 401

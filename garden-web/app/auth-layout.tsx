@@ -3,7 +3,7 @@
 import { useAuth } from './auth-context';
 import { usePathname } from 'next/navigation';
 
-const PUBLIC_PATHS = ['/login', '/register', '/setup'];
+const PUBLIC_PATHS = ['/login', '/register', '/setup', '/plants'];
 
 export function AuthNav({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();

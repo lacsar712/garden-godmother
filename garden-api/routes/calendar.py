@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, Response
 from db import get_db, row_to_dict
 from auth import require_user, require_admin, audit_log, get_request_user
 from constants import (
-    _get_harvest_flags, _get_configured_timezone, parse_md, CURRENT_YEAR,
+    _get_harvest_flags, _get_configured_timezone, _get_configured_zone, parse_md, CURRENT_YEAR,
     _ics_escape, _ics_fold, _task_type_emoji,
 )
 

@@ -3533,9 +3533,10 @@ def _enrich_plant_sync(db, plant_id: int, plant_name: str, opb_data: Optional[di
 def get_plant_details(plant_id: int):
     """Get enriched details for a plant."""
     with get_db() as db:
-        plant = db.execute("SELECT * FROM plants WHERE id = ?", (plant_id,)).fetchone()
-        if not plant:
+        plant_row = db.execute("SELECT * FROM plants WHERE id = ?", (plant_id,)).fetchone()
+        if not plant_row:
             raise HTTPException(404, "Plant not found")
+        plant = row_to_dict(plant_row)
 
         row = db.execute("SELECT * FROM plant_details WHERE plant_id = ?", (plant_id,)).fetchone()
         if not row:
@@ -3582,9 +3583,10 @@ def update_harvest_flags():
 def get_plant_harvest_info(plant_id: int):
     """Get just the harvest classification for a plant."""
     with get_db() as db:
-        plant = db.execute("SELECT * FROM plants WHERE id = ?", (plant_id,)).fetchone()
-        if not plant:
+        plant_row = db.execute("SELECT * FROM plants WHERE id = ?", (plant_id,)).fetchone()
+        if not plant_row:
             raise HTTPException(404, "Plant not found")
+        plant = row_to_dict(plant_row)
         row = db.execute(
             "SELECT is_harvestable, success_state, success_description FROM plant_details WHERE plant_id = ?",
             (plant_id,)

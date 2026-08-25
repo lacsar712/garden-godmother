@@ -35,6 +35,34 @@ COOKIE_DOMAIN = os.environ.get("COOKIE_DOMAIN", "") or None
 COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "").lower() in ("1", "true", "yes")
 
 
+_PUBLIC_PLANT_PATH_RE = re.compile(
+    r"^/api/plants/"
+    r"(?:"
+    r"stats"                           # /api/plants/stats
+    r"|name/[^/]+"                     # /api/plants/name/{name}
+    r"|\d+"                            # /api/plants/{id}
+    r"|\d+/(?:varieties|details|compatible-planters|harvest-info)"
+    r")$"
+)
+
+
+def _is_public_readonly_path(method: str, path: str) -> bool:
+    """Return True for unauthenticated read-only access to the plant knowledge base.
+
+    Only GET requests are allowed through; every write verb (POST/PATCH/PUT/DELETE)
+    still requires a valid session.
+    """
+    if method != 'GET':
+        return False
+    if path == '/api/plants':
+        return True
+    if _PUBLIC_PLANT_PATH_RE.match(path):
+        return True
+    if re.match(r"^/api/calendar/plant/\d+$", path):
+        return True
+    return False
+
+
 class AuthMiddleware(BaseHTTPMiddleware):
     """Require authentication on all API endpoints except auth, docs, and iCal feeds."""
 
@@ -55,6 +83,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
             path == '/api/federation/sync' or          # Federation peer-to-peer (sig auth)
             path == '/api/federation/pairing-qr' or    # Public pairing QR — peers scan without a session
             path.endswith('/qr') or                     # QR code images are public (scan without logging in)
+            _is_public_readonly_path(request.method, path) or  # Public plant knowledge base
             request.method == 'OPTIONS'):  # CORS preflight
             return await call_next(request)
 

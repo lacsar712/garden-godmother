@@ -29,7 +29,7 @@ const AuthContext = createContext<AuthContextType>({
   refresh: async () => {},
 });
 
-const PUBLIC_PATHS = ['/login', '/register', '/setup'];
+const PUBLIC_PATHS = ['/login', '/register', '/setup', '/plants'];
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
