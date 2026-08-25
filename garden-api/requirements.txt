@@ -1,0 +1,14 @@
+fastapi==0.115.0
+uvicorn[standard]==0.30.0
+httpx==0.27.0
+python-multipart>=0.0.9
+Pillow>=10.0.0
+argon2-cffi==23.1.0
+pywebpush==2.0.0
+py-vapid==1.9.0
+pytest==9.0.3
+cryptography
+apscheduler
+# Optional: meshtastic transport (install only if using LoRa hardware)
+meshtastic
+qrcode[pil]

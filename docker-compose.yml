@@ -1,0 +1,51 @@
+services:
+  garden-api:
+    build: ./garden-api
+    container_name: gsb0825-api
+    restart: unless-stopped
+    ports:
+      - "8825:3402"
+      - "50222:50222/udp"
+    volumes:
+      - garden-data:/app/data
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - HA_TOKEN=${HA_TOKEN:-}
+      - HA_URL=${HA_URL:-http://homeassistant.local:8123}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3825}
+      - COOKIE_DOMAIN=${COOKIE_DOMAIN:-}
+      - BASE_URL=${BASE_URL:-http://localhost:3825}
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:8825}
+      - GG_DB_PATH=/app/data/garden.db
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3402/api/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    networks:
+      - app-network
+
+  garden-web:
+    build:
+      context: ./garden-web
+      args:
+        - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:8825}
+    container_name: gsb0825-web
+    restart: unless-stopped
+    ports:
+      - "3825:3401"
+    environment:
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:8825}
+    depends_on:
+      garden-api:
+        condition: service_healthy
+    networks:
+      - app-network
+
+volumes:
+  garden-data:
+
+networks:
+  app-network:
+    driver: bridge
