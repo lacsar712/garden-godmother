@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import secrets
@@ -20,10 +21,32 @@ from models import (
     ProfileUpdate, AdminUserUpdate,
 )
 
-import logging
-
 logger = logging.getLogger(__name__)
 ph = PasswordHasher()
+
+# ── Public read-only plant library ──────────────────────────────────────────
+# Browsing the plant reference library (list, stats, and the read-only detail
+# GETs the /plants page expands) works without a session. Only GET requests
+# match; every write/admin/personal endpoint still requires authentication.
+_PUBLIC_GET_EXACT = frozenset({
+    "/api/plants",
+    "/api/plants/stats",
+})
+_PUBLIC_GET_PREFIXES = (
+    "/api/calendar/plant/",  # reference planting calendar for one plant
+)
+_PUBLIC_GET_RE = re.compile(r"^/api/plants/\d+/(varieties|details|compatible-planters)$")
+
+
+def _is_public_readonly_request(method: str, path: str) -> bool:
+    """True for the unauthenticated, read-only plant library endpoints."""
+    if method != "GET":
+        return False
+    if path in _PUBLIC_GET_EXACT:
+        return True
+    if any(path.startswith(prefix) for prefix in _PUBLIC_GET_PREFIXES):
+        return True
+    return bool(_PUBLIC_GET_RE.match(path))
 
 router = APIRouter()
 
@@ -55,6 +78,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
             path == '/api/federation/sync' or          # Federation peer-to-peer (sig auth)
             path == '/api/federation/pairing-qr' or    # Public pairing QR — peers scan without a session
             path.endswith('/qr') or                     # QR code images are public (scan without logging in)
+            _is_public_readonly_request(request.method, path) or  # Plant library browsing
             request.method == 'OPTIONS'):  # CORS preflight
             return await call_next(request)
 

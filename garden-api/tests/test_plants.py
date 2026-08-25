@@ -129,11 +129,45 @@ def test_plant_stats(auth_client):
     assert data["total"] > 50
     assert "by_category" in data
     assert "vegetable" in data["by_category"]
+    # Season counts are aggregated in SQL from the JSON desert_seasons arrays
+    assert "by_season" in data
+    assert data["by_season"].get("cool", 0) > 0
+    assert data["by_season"].get("warm", 0) > 0
+    assert data["by_season"].get("monsoon", 0) > 0
+    assert sum(data["by_season"].values()) >= data["total"]  # plants can span multiple seasons
 
 
 # ── Unauthenticated access ────────────────────────────────────────────────
 
-def test_plants_unauthenticated(client):
-    """Plant endpoints should require authentication."""
+def test_plant_library_public_read(client):
+    """Browsing the plant library is public read-only: no session required."""
     resp = client.get("/api/plants")
-    assert resp.status_code == 401
+    assert resp.status_code == 200
+    plants = resp.json()
+    assert isinstance(plants, list) and len(plants) > 50
+    # List rows still carry companions/antagonists from the batch attachment
+    assert "companions" in plants[0]
+    assert "antagonists" in plants[0]
+
+    assert client.get("/api/plants/stats").status_code == 200
+
+    plant_id = plants[0]["id"]
+    assert client.get(f"/api/plants/{plant_id}/varieties").status_code == 200
+    assert client.get(f"/api/plants/{plant_id}/details").status_code == 200
+    assert client.get(f"/api/plants/{plant_id}/compatible-planters").status_code == 200
+    assert client.get(f"/api/calendar/plant/{plant_id}").status_code == 200
+
+
+def test_writes_and_personal_endpoints_still_require_auth(client):
+    """Write endpoints and personal garden data must remain authenticated."""
+    plant_id = client.get("/api/plants").json()[0]["id"]
+
+    # Personal history / garden data stays private
+    assert client.get(f"/api/history/plant/{plant_id}/tips").status_code == 401
+    assert client.get("/api/beds").status_code == 401
+    assert client.get("/api/trays").status_code == 401
+
+    # Any non-GET on the plant library stays protected
+    assert client.post("/api/plants/enrich-all").status_code == 401
+    assert client.post(f"/api/plants/enrich/{plant_id}").status_code == 401
+    assert client.post("/api/plantings", json={}).status_code == 401

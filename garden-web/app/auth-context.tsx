@@ -29,7 +29,9 @@ const AuthContext = createContext<AuthContextType>({
   refresh: async () => {},
 });
 
-const PUBLIC_PATHS = ['/login', '/register', '/setup'];
+// Pages viewable without a session. /plants is the public read-only plant
+// library; the rest are the auth/setup screens.
+export const PUBLIC_PATHS = ['/login', '/register', '/setup', '/plants'];
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
