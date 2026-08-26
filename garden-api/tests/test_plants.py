@@ -133,7 +133,37 @@ def test_plant_stats(auth_client):
 
 # ── Unauthenticated access ────────────────────────────────────────────────
 
-def test_plants_unauthenticated(client):
-    """Plant endpoints should require authentication."""
+def test_plants_public_read(client):
+    """The plant library list is public — browsable without logging in."""
     resp = client.get("/api/plants")
-    assert resp.status_code == 401
+    assert resp.status_code == 200
+    assert isinstance(resp.json(), list)
+
+
+def test_plants_stats_public_read(client):
+    """Aggregate stats are public (used for filter badges before login)."""
+    resp = client.get("/api/plants/stats")
+    assert resp.status_code == 200
+    assert "total" in resp.json()
+
+
+def test_plant_detail_public_read(client):
+    """Expand-detail read-only GETs are public."""
+    # Derive an id from the (public) list so this test never authenticates.
+    plant_id = client.get("/api/plants").json()[0]["id"]
+    assert client.get(f"/api/plants/{plant_id}").status_code == 200
+    assert client.get(f"/api/plants/{plant_id}/varieties").status_code == 200
+    assert client.get(f"/api/plants/{plant_id}/details").status_code == 200
+    assert client.get(f"/api/plants/{plant_id}/compatible-planters").status_code == 200
+    assert client.get(f"/api/calendar/plant/{plant_id}").status_code == 200
+    assert client.get(f"/api/history/plant/{plant_id}/tips").status_code == 200
+
+
+def test_writes_still_require_auth(client):
+    """Write/business endpoints must still reject anonymous requests."""
+    # A plant-namespaced POST (enrich) must not ride the public read allowlist.
+    assert client.post("/api/plants/enrich-all").status_code == 401
+    # An unrelated business GET must still require a session.
+    assert client.get("/api/beds").status_code == 401
+    # A write to another resource must still be rejected.
+    assert client.post("/api/beds", json={"name": "x"}).status_code == 401

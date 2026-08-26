@@ -3533,9 +3533,11 @@ def _enrich_plant_sync(db, plant_id: int, plant_name: str, opb_data: Optional[di
 def get_plant_details(plant_id: int):
     """Get enriched details for a plant."""
     with get_db() as db:
-        plant = db.execute("SELECT * FROM plants WHERE id = ?", (plant_id,)).fetchone()
-        if not plant:
+        row_plant = db.execute("SELECT * FROM plants WHERE id = ?", (plant_id,)).fetchone()
+        if not row_plant:
             raise HTTPException(404, "Plant not found")
+        # sqlite3.Row has no .get(); convert so optional-column lookups below work.
+        plant = row_to_dict(row_plant)
 
         row = db.execute("SELECT * FROM plant_details WHERE plant_id = ?", (plant_id,)).fetchone()
         if not row:

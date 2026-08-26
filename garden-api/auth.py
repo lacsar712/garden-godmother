@@ -35,8 +35,35 @@ COOKIE_DOMAIN = os.environ.get("COOKIE_DOMAIN", "") or None
 COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "").lower() in ("1", "true", "yes")
 
 
+# Read-only plant-library endpoints that anyone may browse without logging in.
+# These are all GETs against the read-only reference data (plants, companions,
+# varieties, per-plant details, planting calendar). Everything else — writes,
+# admin, and the rest of the business API — still requires a session.
+# Each entry is (compiled regex, allowed methods).
+PUBLIC_READONLY_ROUTES = [
+    (re.compile(r"^/api/plants/?$"), {"GET"}),
+    (re.compile(r"^/api/plants/stats/?$"), {"GET"}),
+    (re.compile(r"^/api/plants/\d+/?$"), {"GET"}),
+    (re.compile(r"^/api/plants/name/[^/]+/?$"), {"GET"}),
+    (re.compile(r"^/api/plants/\d+/varieties/?$"), {"GET"}),
+    (re.compile(r"^/api/plants/\d+/details/?$"), {"GET"}),
+    (re.compile(r"^/api/plants/\d+/compatible-planters/?$"), {"GET"}),
+    (re.compile(r"^/api/calendar/plant/\d+/?$"), {"GET"}),
+    (re.compile(r"^/api/history/plant/\d+/tips/?$"), {"GET"}),
+]
+
+
+def _is_public_readonly(path: str, method: str) -> bool:
+    """True if the request targets a whitelisted read-only plant-library route."""
+    return any(
+        method in methods and pattern.match(path)
+        for pattern, methods in PUBLIC_READONLY_ROUTES
+    )
+
+
 class AuthMiddleware(BaseHTTPMiddleware):
-    """Require authentication on all API endpoints except auth, docs, and iCal feeds."""
+    """Require authentication on all API endpoints except auth, docs, iCal feeds,
+    and the read-only plant-library browse endpoints."""
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
@@ -55,6 +82,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
             path == '/api/federation/sync' or          # Federation peer-to-peer (sig auth)
             path == '/api/federation/pairing-qr' or    # Public pairing QR — peers scan without a session
             path.endswith('/qr') or                     # QR code images are public (scan without logging in)
+            _is_public_readonly(path, request.method) or  # Read-only plant library browse
             request.method == 'OPTIONS'):  # CORS preflight
             return await call_next(request)
 
