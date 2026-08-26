@@ -35,13 +35,24 @@ COOKIE_DOMAIN = os.environ.get("COOKIE_DOMAIN", "") or None
 COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "").lower() in ("1", "true", "yes")
 
 
+# Read-only plant-library GET endpoints are public so the plant library
+# can be browsed without an account. All write/other endpoints still require auth.
+PUBLIC_GET_PATHS = ('/api/plants',)
+PUBLIC_GET_PREFIXES = ('/api/plants/', '/api/calendar/plant/')
+
+
 class AuthMiddleware(BaseHTTPMiddleware):
     """Require authentication on all API endpoints except auth, docs, and iCal feeds."""
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
+        is_public_get = request.method == 'GET' and (
+            path in PUBLIC_GET_PATHS or
+            any(path.startswith(prefix) for prefix in PUBLIC_GET_PREFIXES)
+        )
         # Skip auth for public paths
         if (path.startswith('/api/auth/') or
+            is_public_get or
             path == '/docs' or
             path == '/openapi.json' or
             path.startswith('/api/calendar/ical') or  # iCal feeds are public (subscription URLs)
