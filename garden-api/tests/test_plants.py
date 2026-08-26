@@ -133,7 +133,13 @@ def test_plant_stats(auth_client):
 
 # ── Unauthenticated access ────────────────────────────────────────────────
 
-def test_plants_unauthenticated(client):
-    """Plant endpoints should require authentication."""
-    resp = client.get("/api/plants")
-    assert resp.status_code == 401
+def test_plants_public_read_only(client):
+    """Read-only plant library endpoints should be browsable without a login."""
+    assert client.get("/api/plants").status_code == 200
+    assert client.get("/api/plants/stats").status_code == 200
+
+
+def test_plant_writes_still_require_auth(client):
+    """Write endpoints and non-plant endpoints must still require authentication."""
+    assert client.post("/api/plants/enrich-all").status_code == 401
+    assert client.get("/api/beds").status_code == 401

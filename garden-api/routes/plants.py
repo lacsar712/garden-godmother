@@ -1,7 +1,6 @@
 """Route module — routes/plants.py"""
 from __future__ import annotations
 
-import json
 import uuid
 from datetime import date, datetime, timedelta
 from typing import Optional
@@ -28,13 +27,16 @@ def plant_stats():
         cats = db.execute("SELECT category, COUNT(*) as cnt FROM plants GROUP BY category").fetchall()
         by_category = {r["category"]: r["cnt"] for r in cats}
 
-        # seasons stored as JSON array, need to unpack
-        all_plants = db.execute("SELECT desert_seasons FROM plants").fetchall()
-        by_season: dict[str, int] = {}
-        for row in all_plants:
-            if row["desert_seasons"]:
-                for s in json.loads(row["desert_seasons"]):
-                    by_season[s] = by_season.get(s, 0) + 1
+        # seasons stored as JSON arrays — aggregate in SQL via json_each
+        # instead of loading every row into Python for counting
+        seasons = db.execute(
+            """
+            SELECT je.value AS season, COUNT(*) AS cnt
+            FROM plants p, json_each(p.desert_seasons) je
+            GROUP BY je.value
+            """
+        ).fetchall()
+        by_season = {r["season"]: r["cnt"] for r in seasons}
 
         ht = db.execute("SELECT heat_tolerance, COUNT(*) as cnt FROM plants WHERE heat_tolerance IS NOT NULL GROUP BY heat_tolerance").fetchall()
         by_heat_tolerance = {r["heat_tolerance"]: r["cnt"] for r in ht}
@@ -186,14 +188,25 @@ def list_plants(
         if plantable_now:
             plants = [p for p in plants if _is_plantable_now(p)]
 
-        # Attach companions/antagonists for each plant
-        for plant in plants:
-            comps = db.execute(
-                "SELECT companion_name, relationship FROM companions WHERE plant_id = ?",
-                (plant["id"],),
+        # Attach companions/antagonists with a single batched query (no N+1)
+        if plants:
+            ids = [p["id"] for p in plants]
+            placeholders = ",".join("?" for _ in ids)
+            comp_rows = db.execute(
+                f"SELECT plant_id, companion_name, relationship FROM companions WHERE plant_id IN ({placeholders})",
+                ids,
             ).fetchall()
-            plant["companions"] = [c["companion_name"] for c in comps if c["relationship"] == "companion"]
-            plant["antagonists"] = [c["companion_name"] for c in comps if c["relationship"] == "antagonist"]
+            relations: dict[int, dict[str, list[str]]] = {}
+            for c in comp_rows:
+                rel = relations.setdefault(c["plant_id"], {"companions": [], "antagonists": []})
+                if c["relationship"] == "companion":
+                    rel["companions"].append(c["companion_name"])
+                elif c["relationship"] == "antagonist":
+                    rel["antagonists"].append(c["companion_name"])
+            for plant in plants:
+                rel = relations.get(plant["id"])
+                plant["companions"] = rel["companions"] if rel else []
+                plant["antagonists"] = rel["antagonists"] if rel else []
 
         return plants
 

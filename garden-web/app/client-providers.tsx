@@ -5,10 +5,14 @@ import { ToastProvider } from './toast';
 import { ModalProvider } from './confirm-modal';
 import { setGardenTimezone } from './timezone';
 import { getSettings } from './api';
-import { AuthProvider } from './auth-context';
+import { AuthProvider, useAuth } from './auth-context';
 
 function TimezoneInitializer() {
+  const { user } = useAuth();
   useEffect(() => {
+    // Skip for anonymous visitors (public pages) — the settings endpoint
+    // requires auth, and a 401 there would force a redirect to /login.
+    if (!user) return;
     // On first load, fetch property timezone and cache it
     // Only fetch if not already cached
     if (typeof window !== 'undefined' && !localStorage.getItem('garden-timezone')) {
@@ -20,7 +24,7 @@ function TimezoneInitializer() {
           // Default is already America/Phoenix in getGardenTimezone()
         });
     }
-  }, []);
+  }, [user]);
   return null;
 }
 
