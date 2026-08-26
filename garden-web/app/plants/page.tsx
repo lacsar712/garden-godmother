@@ -1,44 +1,14 @@
 'use client';
 
-import { useEffect, useState, useCallback, useMemo, Suspense } from 'react';
+import { useState, useEffect, useMemo, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { getPlants, getPlantCalendar, getPlantStats, getPlantVarieties, getPlantTips, getPlantDetails, getBeds, getTrays, getTrayGrid, getBedGrid, getPlantCompatiblePlanters, getGroundPlants, getExportUrl } from '../api';
+import { getExportUrl } from '../api';
 import { getPlantIcon } from '../plant-icons';
 import { TypeaheadSelect } from '../typeahead-select';
 import { CardSkeleton } from '../skeleton';
 import { formatGardenDate } from '../timezone';
-
-interface Plant {
-  id: number;
-  name: string;
-  category: string;
-  subcategory: string;
-  days_to_maturity_min: number;
-  days_to_maturity_max: number;
-  sun: string;
-  water: string;
-  heat_tolerance: string;
-  spacing_inches: number;
-  notes: string;
-  desert_seasons: string[];
-  companions?: string[];
-  antagonists?: string[];
-}
-
-interface CalendarEvent {
-  type: string;
-  start: string;
-  end: string;
-  label: string;
-}
-
-interface PlantCalendar {
-  plant: string;
-  year: number;
-  events: CalendarEvent[];
-  days_to_maturity: string;
-}
+import { usePlantsLibrary, type CalendarEvent, type VarietySortOption } from '../use-plants-library';
 
 function formatCalDate(iso: string): string {
   return formatGardenDate(iso + 'T00:00:00', { month: 'short', day: 'numeric' });
@@ -95,88 +65,6 @@ function CalendarTimeline({ events }: { events: CalendarEvent[] }) {
     </div>
   );
 }
-
-interface PlantStatsData {
-  total: number;
-  by_category: Record<string, number>;
-  by_season: Record<string, number>;
-  by_heat_tolerance: Record<string, number>;
-  by_sun: Record<string, number>;
-}
-
-interface Variety {
-  id: number;
-  plant_id: number;
-  name: string;
-  description: string;
-  days_to_maturity_min: number | null;
-  days_to_maturity_max: number | null;
-  heat_tolerance: string | null;
-  disease_resistance: string | null;
-  flavor_profile: string | null;
-  size: string | null;
-  color: string | null;
-  growth_habit: string | null;
-  desert_rating: number;
-  desert_notes: string | null;
-  source: string | null;
-}
-
-interface PlantDetails {
-  plant_id: number;
-  enriched: boolean;
-  data_quality_score: number;
-  is_harvestable?: number;
-  success_state?: string;
-  success_description?: string;
-  scientific_name?: string;
-  family?: string;
-  genus?: string;
-  common_names?: string[];
-  usda_zones?: string[];
-  min_soil_temp_f?: number;
-  max_soil_temp_f?: number;
-  ph_min?: number;
-  ph_max?: number;
-  soil_type?: string;
-  mature_height_inches?: number;
-  mature_spread_inches?: number;
-  growth_rate?: string;
-  growth_habit?: string;
-  root_depth?: string;
-  needs_trellis?: number;
-  needs_cage?: number;
-  needs_staking?: number;
-  support_notes?: string;
-  nitrogen_fixer?: number;
-  heavy_feeder?: number;
-  light_feeder?: number;
-  preferred_amendments?: string[];
-  soil_prep_notes?: string;
-  water_inches_per_week?: number;
-  drought_tolerant?: number;
-  mulch_recommended?: number;
-  edible_parts?: string[];
-  culinary_uses?: string[];
-  flavor_profile?: string;
-  nutritional_highlights?: string;
-  common_pests?: string[];
-  common_diseases?: string[];
-  organic_pest_solutions?: string[];
-  disease_resistance?: string;
-  pollination_type?: string;
-  attracts_pollinators?: number;
-  attracts_beneficial_insects?: number;
-  deer_resistant?: number;
-  succession_planting_interval_days?: number;
-  good_cover_crop?: number;
-  rotation_group?: string;
-  plant_before?: string[];
-  plant_after?: string[];
-  seed_sources?: { name: string; url: string }[];
-}
-
-type VarietySortOption = 'name' | 'desert_rating' | 'maturity';
 
 const categoryColor: Record<string, string> = {
   vegetable: 'bg-green-50 dark:bg-green-900/30 border-green-200 dark:border-green-700 hover:border-green-300',
@@ -238,262 +126,63 @@ function PlantsPageInner() {
   const searchParams = useSearchParams();
   const highlightPlantId = searchParams.get('highlight') ? Number(searchParams.get('highlight')) : null;
 
-  const [plants, setPlants] = useState<Plant[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [stats, setStats] = useState<PlantStatsData | null>(null);
+  // All filtering / derived / expand logic lives in the hook; the page below
+  // only renders it and wires user actions back in.
+  const lib = usePlantsLibrary();
+  const {
+    canManage,
+    plants, loading, stats,
+    allPlantNames, companionData,
+    searchQuery, setSearchQuery,
+    categoryFilter, setCategoryFilter,
+    seasonFilter, setSeasonFilter,
+    sunFilter, setSunFilter,
+    waterFilter, setWaterFilter,
+    heatFilter, setHeatFilter,
+    desertHardyOnly, setDesertHardyOnly,
+    sortBy, setSortBy,
+    plantableNow, setPlantableNow,
+    growthHabitFilter, setGrowthHabitFilter,
+    needsTrellis, setNeedsTrellis,
+    needsCage, setNeedsCage,
+    needsStaking, setNeedsStaking,
+    noSupport, setNoSupport,
+    edibleOnly, setEdibleOnly,
+    pollinatorFriendly, setPollinatorFriendly,
+    droughtTolerant, setDroughtTolerant,
+    deerResistant, setDeerResistant,
+    nitrogenFixer, setNitrogenFixer,
+    spacingFilter, setSpacingFilter,
+    maturityFilter, setMaturityFilter,
+    companionOfPlant, setCompanionOfPlant,
+    activeFilterCount, supportActiveCount, traitActiveCount,
+    clearAllFilters, getCompanionStyle,
+    expandedPlant, handleExpand,
+    plantCalendar, calendarLoading,
+    varieties, varietiesLoading,
+    plantTips, tipsLoading,
+    plantDetails, detailsLoading,
+    planterCompat,
+    plantBeds, plantTrays, plantGroundPlants, crossRefLoading,
+  } = lib;
 
-  // Cross-reference data: which beds/trays have this plant
-  const [plantBeds, setPlantBeds] = useState<{bed_id: number; bed_name: string; count: number}[]>([]);
-  const [plantTrays, setPlantTrays] = useState<{tray_id: number; tray_name: string; count: number}[]>([]);
-  const [plantGroundPlants, setPlantGroundPlants] = useState<{area_name: string; count: number}[]>([]);
-  const [crossRefLoading, setCrossRefLoading] = useState(false);
-
-  // Filters
-  const [searchQuery, setSearchQuery] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('all');
-  const [seasonFilter, setSeasonFilter] = useState('all');
-  const [sunFilter, setSunFilter] = useState('all');
-  const [waterFilter, setWaterFilter] = useState('all');
-  const [heatFilter, setHeatFilter] = useState('all');
-  const [desertHardyOnly, setDesertHardyOnly] = useState(false);
-  const [sortBy, setSortBy] = useState<SortOption>('name');
-
-  // Magic checkbox: plantable now
-  const [plantableNow, setPlantableNow] = useState(false);
-
-  // New filters
-  const [growthHabitFilter, setGrowthHabitFilter] = useState('all');
-  const [needsTrellis, setNeedsTrellis] = useState(false);
-  const [needsCage, setNeedsCage] = useState(false);
-  const [needsStaking, setNeedsStaking] = useState(false);
-  const [noSupport, setNoSupport] = useState(false);
-  const [edibleOnly, setEdibleOnly] = useState(false);
-  const [pollinatorFriendly, setPollinatorFriendly] = useState(false);
-  const [droughtTolerant, setDroughtTolerant] = useState(false);
-  const [deerResistant, setDeerResistant] = useState(false);
-  const [nitrogenFixer, setNitrogenFixer] = useState(false);
-  const [spacingFilter, setSpacingFilter] = useState('all');
-  const [maturityFilter, setMaturityFilter] = useState('all');
-
-  // Companion filter (merged from companion finder mode)
-  const [companionOfPlant, setCompanionOfPlant] = useState<string>('');
-
-  // Mobile filter sheet
+  // View-only state (does not belong to the shared logic module).
   const [showFilters, setShowFilters] = useState(false);
-
-  // View mode toggle
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
-
-  // Expanded plant detail
-  const [expandedPlant, setExpandedPlant] = useState<number | null>(null);
-  const [plantCalendar, setPlantCalendar] = useState<PlantCalendar | null>(null);
-  const [calendarLoading, setCalendarLoading] = useState(false);
-
-  // Varieties
-  const [varieties, setVarieties] = useState<Variety[]>([]);
-  const [varietiesLoading, setVarietiesLoading] = useState(false);
+  const [detailsTab, setDetailsTab] = useState<'overview' | 'details'>('overview');
   const [showDesertRecommendedOnly, setShowDesertRecommendedOnly] = useState(false);
   const [varietySortBy, setVarietySortBy] = useState<VarietySortOption>('desert_rating');
 
-  // Plant history tips
-  const [plantTips, setPlantTips] = useState<string[]>([]);
-  const [tipsLoading, setTipsLoading] = useState(false);
-
-  // Plant details
-  const [plantDetails, setPlantDetails] = useState<PlantDetails | null>(null);
-  const [detailsLoading, setDetailsLoading] = useState(false);
-  const [detailsTab, setDetailsTab] = useState<'overview' | 'details'>('overview');
-
-  // Planter compatibility
-  const [planterCompat, setPlanterCompat] = useState<{ form_factor: string; compatibility: string; notes: string }[]>([]);
-
-  // Debounced search
-  const [debouncedSearch, setDebouncedSearch] = useState('');
+  // Reset the detail tab whenever a different plant is expanded.
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(searchQuery), 300);
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
-
-  // Count active filters
-  const activeFilterCount = useMemo(() => {
-    let count = 0;
-    if (categoryFilter !== 'all') count++;
-    if (seasonFilter !== 'all') count++;
-    if (sunFilter !== 'all') count++;
-    if (waterFilter !== 'all') count++;
-    if (heatFilter !== 'all') count++;
-    if (desertHardyOnly) count++;
-    if (debouncedSearch) count++;
-    if (sortBy !== 'name') count++;
-    if (companionOfPlant) count++;
-    if (plantableNow) count++;
-    if (growthHabitFilter !== 'all') count++;
-    if (needsTrellis) count++;
-    if (needsCage) count++;
-    if (needsStaking) count++;
-    if (noSupport) count++;
-    if (edibleOnly) count++;
-    if (pollinatorFriendly) count++;
-    if (droughtTolerant) count++;
-    if (deerResistant) count++;
-    if (nitrogenFixer) count++;
-    if (spacingFilter !== 'all') count++;
-    if (maturityFilter !== 'all') count++;
-    return count;
-  }, [categoryFilter, seasonFilter, sunFilter, waterFilter, heatFilter, desertHardyOnly, debouncedSearch, sortBy, companionOfPlant, plantableNow, growthHabitFilter, needsTrellis, needsCage, needsStaking, noSupport, edibleOnly, pollinatorFriendly, droughtTolerant, deerResistant, nitrogenFixer, spacingFilter, maturityFilter]);
-
-  const clearAllFilters = useCallback(() => {
-    setSearchQuery('');
-    setCategoryFilter('all');
-    setSeasonFilter('all');
-    setSunFilter('all');
-    setWaterFilter('all');
-    setHeatFilter('all');
-    setDesertHardyOnly(false);
-    setSortBy('name');
-    setCompanionOfPlant('');
-    setPlantableNow(false);
-    setGrowthHabitFilter('all');
-    setNeedsTrellis(false);
-    setNeedsCage(false);
-    setNeedsStaking(false);
-    setNoSupport(false);
-    setEdibleOnly(false);
-    setPollinatorFriendly(false);
-    setDroughtTolerant(false);
-    setDeerResistant(false);
-    setNitrogenFixer(false);
-    setSpacingFilter('all');
-    setMaturityFilter('all');
-  }, []);
-
-  // Fetch stats on mount
-  useEffect(() => {
-    getPlantStats().then(setStats).catch(() => {});
-  }, []);
-
-  // Fetch plants when filters change
-  useEffect(() => {
-    const params: Record<string, string | number | boolean> = {};
-    if (categoryFilter !== 'all') params.category = categoryFilter;
-    if (seasonFilter !== 'all') params.season = seasonFilter;
-    if (sunFilter !== 'all') params.sun = sunFilter;
-    if (waterFilter !== 'all') params.water = waterFilter;
-
-    const effectiveHeat = desertHardyOnly ? 'high' : heatFilter !== 'all' ? heatFilter : undefined;
-    if (effectiveHeat) params.heat_tolerance = effectiveHeat;
-
-    if (debouncedSearch) params.search = debouncedSearch;
-    if (sortBy !== 'name') params.sort = sortBy;
-    if (companionOfPlant) params.companion_of = companionOfPlant;
-    if (plantableNow) params.plantable_now = true;
-    if (growthHabitFilter !== 'all') params.growth_habit = growthHabitFilter;
-    if (needsTrellis) params.needs_trellis = true;
-    if (needsCage) params.needs_cage = true;
-    if (needsStaking) params.needs_staking = true;
-    if (noSupport) params.no_support = true;
-    if (edibleOnly) params.edible = true;
-    if (pollinatorFriendly) params.pollinator = true;
-    if (droughtTolerant) params.drought_tolerant = true;
-    if (deerResistant) params.deer_resistant = true;
-    if (nitrogenFixer) params.nitrogen_fixer = true;
-
-    // Spacing filter
-    if (spacingFilter === 'compact') { params.spacing_max = 12; }
-    else if (spacingFilter === 'medium') { params.spacing_min = 12; params.spacing_max = 24; }
-    else if (spacingFilter === 'large') { params.spacing_min = 24; }
-
-    // Maturity filter
-    if (maturityFilter === 'quick') { params.maturity_max = 45; }
-    else if (maturityFilter === 'medium') { params.maturity_min = 45; params.maturity_max = 75; }
-    else if (maturityFilter === 'long') { params.maturity_min = 75; }
-
-    setLoading(true);
-    getPlants(params as Parameters<typeof getPlants>[0])
-      .then(setPlants)
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, [categoryFilter, seasonFilter, sunFilter, waterFilter, heatFilter, desertHardyOnly, debouncedSearch, sortBy, companionOfPlant, plantableNow, growthHabitFilter, needsTrellis, needsCage, needsStaking, noSupport, edibleOnly, pollinatorFriendly, droughtTolerant, deerResistant, nitrogenFixer, spacingFilter, maturityFilter]);
-
-  // For companion filter: load all plant names
-  const [allPlantNames, setAllPlantNames] = useState<string[]>([]);
-  useEffect(() => {
-    getPlants({}).then((all: Plant[]) => {
-      setAllPlantNames(all.map((p) => p.name).sort());
-    }).catch(() => {});
-  }, []);
-
-  // Companion data for styling cards
-  const [companionData, setCompanionData] = useState<{ companions: string[]; antagonists: string[] } | null>(null);
-  useEffect(() => {
-    if (companionOfPlant) {
-      getPlants({}).then((all: Plant[]) => {
-        const p = all.find((pl) => pl.name.toLowerCase() === companionOfPlant.toLowerCase());
-        if (p) {
-          setCompanionData({ companions: p.companions || [], antagonists: p.antagonists || [] });
-        }
-      }).catch(() => {});
-    } else {
-      setCompanionData(null);
-    }
-  }, [companionOfPlant]);
-
-  const handleExpand = async (plantId: number) => {
-    if (expandedPlant === plantId) {
-      setExpandedPlant(null);
-      return;
-    }
-    setExpandedPlant(plantId);
-    setDetailsTab('overview');
-    setCalendarLoading(true);
-    setVarietiesLoading(true);
-    setDetailsLoading(true);
-    try {
-      const cal = await getPlantCalendar(plantId);
-      setPlantCalendar(cal);
-    } catch {
-      setPlantCalendar(null);
-    } finally {
-      setCalendarLoading(false);
-    }
-    try {
-      const data = await getPlantVarieties(plantId);
-      setVarieties(data.varieties || []);
-    } catch {
-      setVarieties([]);
-    } finally {
-      setVarietiesLoading(false);
-    }
-    setTipsLoading(true);
-    try {
-      const tipsData = await getPlantTips(plantId);
-      setPlantTips(tipsData.tips || []);
-    } catch {
-      setPlantTips([]);
-    } finally {
-      setTipsLoading(false);
-    }
-    try {
-      const det = await getPlantDetails(plantId);
-      setPlantDetails(det);
-    } catch {
-      setPlantDetails(null);
-    } finally {
-      setDetailsLoading(false);
-    }
-    try {
-      const compat = await getPlantCompatiblePlanters(plantId);
-      setPlanterCompat(compat.compatibilities || []);
-    } catch {
-      setPlanterCompat([]);
-    }
-  };
+    if (expandedPlant !== null) setDetailsTab('overview');
+  }, [expandedPlant]);
 
   // Auto-expand highlighted plant from URL param
   useEffect(() => {
     if (highlightPlantId && !loading && plants.length > 0) {
       const exists = plants.find((p) => p.id === highlightPlantId);
-      if (exists) {
+      if (exists && expandedPlant !== highlightPlantId) {
         handleExpand(highlightPlantId);
         setTimeout(() => {
           const el = document.getElementById(`plant-card-${highlightPlantId}`);
@@ -501,79 +190,8 @@ function PlantsPageInner() {
         }, 200);
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [highlightPlantId, loading, plants.length]);
-
-  // Load bed/tray cross-references when a plant is expanded
-  useEffect(() => {
-    if (expandedPlant === null) {
-      setPlantBeds([]);
-      setPlantTrays([]);
-      setPlantGroundPlants([]);
-      return;
-    }
-    setCrossRefLoading(true);
-    Promise.allSettled([getBeds(), getTrays(), getGroundPlants()]).then(async ([bedsResult, traysResult, groundResult]) => {
-      const bedCrossRefs: {bed_id: number; bed_name: string; count: number}[] = [];
-      const trayCrossRefs: {tray_id: number; tray_name: string; count: number}[] = [];
-      const groundCrossRefs: {area_name: string; count: number}[] = [];
-
-      if (bedsResult.status === 'fulfilled' && Array.isArray(bedsResult.value)) {
-        const bedGridPromises = bedsResult.value.map(async (bed: any) => {
-          try {
-            const grid = await getBedGrid(bed.id);
-            let count = 0;
-            const rows = grid.grid || [];
-            for (const row of rows) {
-              for (const cell of row) {
-                if (cell && cell.plant_id === expandedPlant) count++;
-              }
-            }
-            if (count > 0) bedCrossRefs.push({ bed_id: bed.id, bed_name: bed.name, count });
-          } catch {}
-        });
-        await Promise.allSettled(bedGridPromises);
-      }
-
-      if (traysResult.status === 'fulfilled' && Array.isArray(traysResult.value)) {
-        const trayGridPromises = traysResult.value.map(async (tray: any) => {
-          try {
-            const grid = await getTrayGrid(tray.id);
-            let count = 0;
-            const cells = grid.cells || [];
-            for (const row of (grid.grid || [])) {
-              for (const cell of row) {
-                if (cell && cell.plant_id === expandedPlant && cell.status !== 'empty') count++;
-              }
-            }
-            for (const cell of cells) {
-              if (cell && cell.plant_id === expandedPlant && cell.status !== 'empty') count++;
-            }
-            if (count > 0) trayCrossRefs.push({ tray_id: tray.id, tray_name: tray.name, count });
-          } catch {}
-        });
-        await Promise.allSettled(trayGridPromises);
-      }
-
-      // Ground plants cross-reference
-      if (groundResult.status === 'fulfilled' && Array.isArray(groundResult.value)) {
-        const areaCounts: Record<string, number> = {};
-        for (const gp of groundResult.value) {
-          if (gp.plant_id === expandedPlant && gp.status !== 'removed') {
-            const area = gp.area_name || 'Unassigned area';
-            areaCounts[area] = (areaCounts[area] || 0) + 1;
-          }
-        }
-        for (const [area_name, count] of Object.entries(areaCounts)) {
-          groundCrossRefs.push({ area_name, count });
-        }
-      }
-
-      setPlantBeds(bedCrossRefs);
-      setPlantTrays(trayCrossRefs);
-      setPlantGroundPlants(groundCrossRefs);
-      setCrossRefLoading(false);
-    });
-  }, [expandedPlant]);
 
   const desertRatingDisplay = (rating: number) => {
     return Array.from({ length: 5 }, (_, i) => (
@@ -593,38 +211,6 @@ function PlantsPageInner() {
     });
     return result;
   }, [varieties, showDesertRecommendedOnly, varietySortBy]);
-
-  // Companion styling for cards
-  const getCompanionStyle = (plantName: string) => {
-    if (!companionData) return '';
-    if (companionData.companions.map((c) => c.toLowerCase()).includes(plantName.toLowerCase())) {
-      return 'ring-2 ring-green-400 dark:ring-green-500';
-    }
-    if (companionData.antagonists.map((a) => a.toLowerCase()).includes(plantName.toLowerCase())) {
-      return 'opacity-40 grayscale';
-    }
-    return '';
-  };
-
-  // Compute per-section active counts for badge display
-  const supportActiveCount = useMemo(() => {
-    let c = 0;
-    if (needsTrellis) c++;
-    if (needsCage) c++;
-    if (needsStaking) c++;
-    if (noSupport) c++;
-    return c;
-  }, [needsTrellis, needsCage, needsStaking, noSupport]);
-
-  const traitActiveCount = useMemo(() => {
-    let c = 0;
-    if (edibleOnly) c++;
-    if (pollinatorFriendly) c++;
-    if (droughtTolerant) c++;
-    if (deerResistant) c++;
-    if (nitrogenFixer) c++;
-    return c;
-  }, [edibleOnly, pollinatorFriendly, droughtTolerant, deerResistant, nitrogenFixer]);
 
   // The filter controls, shared between sidebar and mobile sheet
   const filterControls = (
@@ -819,13 +405,16 @@ function PlantsPageInner() {
           <h1 className="text-3xl font-bold text-earth-800 dark:text-gray-100">Plant Library</h1>
           <p className="text-earth-500 dark:text-gray-400 mt-1">Browse plants suited for your garden</p>
         </div>
-        <a
-          href={getExportUrl('plants')}
-          download
-          className="px-3 py-2 bg-earth-100 dark:bg-gray-700 text-earth-700 dark:text-gray-300 rounded-lg hover:bg-earth-200 dark:hover:bg-gray-600 transition-colors text-sm font-medium"
-        >
-          Export Database
-        </a>
+        {/* Exporting the database is a logged-in-only action. */}
+        {canManage && (
+          <a
+            href={getExportUrl('plants')}
+            download
+            className="px-3 py-2 bg-earth-100 dark:bg-gray-700 text-earth-700 dark:text-gray-300 rounded-lg hover:bg-earth-200 dark:hover:bg-gray-600 transition-colors text-sm font-medium"
+          >
+            Export Database
+          </a>
+        )}
       </div>
 
       {/* Mobile: Search bar + filter button (visible < lg) */}
@@ -1011,15 +600,18 @@ function PlantsPageInner() {
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-2">
-                          <Link
-                            href={`/lifecycle?plant_id=${plant.id}`}
-                            className="px-3 py-1.5 bg-garden-600 text-white rounded-lg text-xs font-medium hover:bg-garden-700 transition-colors"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            Plan this Plant
-                          </Link>
-                        </div>
+                        {/* Planning a plant writes to the user's garden — logged-in only. */}
+                        {canManage && (
+                          <div className="flex items-center gap-2">
+                            <Link
+                              href={`/lifecycle?plant_id=${plant.id}`}
+                              className="px-3 py-1.5 bg-garden-600 text-white rounded-lg text-xs font-medium hover:bg-garden-700 transition-colors"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              Plan this Plant
+                            </Link>
+                          </div>
+                        )}
                       </div>
 
                       {/* Tab switcher */}
@@ -1105,7 +697,7 @@ function PlantsPageInner() {
                         </div>
                       </div>
 
-                      {/* Where this plant lives */}
+                      {/* Where this plant lives (logged-in only) */}
                       {(plantBeds.length > 0 || plantTrays.length > 0 || plantGroundPlants.length > 0) && (
                         <div>
                           <h4 className="text-sm font-bold text-earth-700 dark:text-gray-300 mb-2">Currently Growing</h4>
@@ -1274,30 +866,32 @@ function PlantsPageInner() {
                         )}
                       </div>
 
-                      {/* Your History section */}
-                      <div>
-                        <h4 className="text-sm font-bold text-earth-700 dark:text-gray-300 mb-2">Your History</h4>
-                        {tipsLoading ? (
-                          <p className="text-sm text-earth-400">Loading history...</p>
-                        ) : plantTips.length > 0 ? (
-                          <div className="space-y-1.5 mb-2">
-                            {plantTips.map((tip, i) => (
-                              <div key={i} className="flex items-start gap-2 text-sm">
-                                <span className="text-amber-500 mt-0.5 flex-shrink-0">{'\u{1F4A1}'}</span>
-                                <span className="text-earth-600 dark:text-gray-400">{tip}</span>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <p className="text-sm text-earth-400 dark:text-gray-500 mb-2">No planting history yet.</p>
-                        )}
-                        <Link
-                          href={`/history/plant/${plant.id}`}
-                          className="text-xs text-garden-600 dark:text-garden-400 hover:underline font-medium"
-                        >
-                          View Full Plant History &rarr;
-                        </Link>
-                      </div>
+                      {/* Your History section (logged-in only) */}
+                      {canManage && (
+                        <div>
+                          <h4 className="text-sm font-bold text-earth-700 dark:text-gray-300 mb-2">Your History</h4>
+                          {tipsLoading ? (
+                            <p className="text-sm text-earth-400">Loading history...</p>
+                          ) : plantTips.length > 0 ? (
+                            <div className="space-y-1.5 mb-2">
+                              {plantTips.map((tip, i) => (
+                                <div key={i} className="flex items-start gap-2 text-sm">
+                                  <span className="text-amber-500 mt-0.5 flex-shrink-0">{'\u{1F4A1}'}</span>
+                                  <span className="text-earth-600 dark:text-gray-400">{tip}</span>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="text-sm text-earth-400 dark:text-gray-500 mb-2">No planting history yet.</p>
+                          )}
+                          <Link
+                            href={`/history/plant/${plant.id}`}
+                            className="text-xs text-garden-600 dark:text-garden-400 hover:underline font-medium"
+                          >
+                            View Full Plant History &rarr;
+                          </Link>
+                        </div>
+                      )}
 
                       {/* Planter Compatibility */}
                       {planterCompat.length > 0 && (

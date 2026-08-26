@@ -29,7 +29,10 @@ const AuthContext = createContext<AuthContextType>({
   refresh: async () => {},
 });
 
-const PUBLIC_PATHS = ['/login', '/register', '/setup'];
+// Paths reachable without a session. /plants is the read-only plant library —
+// it stays browsable anonymously; write actions inside it are hidden when
+// there is no user.
+const PUBLIC_PATHS = ['/login', '/register', '/setup', '/plants'];
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
